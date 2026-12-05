@@ -1,30 +1,19 @@
 #include <stdio.h>
-#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
 ssize_t solve(const char *code, size_t n) {
-	char buf[n * 2];
+	char seen[n];
 
 	for (size_t i = 1; i < n; i++) {
-		// Copy since we mutate to propagate wildcard assignments.
-		char *end = stpncpy(buf, code, n);
-		// End-pad with wildcards.
-		// Ignores instructions that would be cut off (like with rgbrgbrgbr).
-		memset(end, '?', n);
-
-		bool valid = true;
-		for (size_t j = 0; valid && j < n; j++) {
-			// Wraparound + account for garbage.
-			// k: rgbrgbrgbr??
-			//    j: rgbrgbrgbr
-			int k = (i + j) % (n + i - n % i);
-			     if (buf[k] == '?') buf[k] = buf[j];
-			else if (buf[j] == '?') buf[j] = buf[k];
-
-			valid = buf[j] == buf[k];
+		memcpy(seen, code, i);
+		size_t j = i;
+		for (; j < n; j++) {
+			char *s = &seen[j % i];
+			if (*s == '?') *s = code[j];
+			else if (code[j] != '?' && code[j] != *s) break;
 		}
-		if (valid) return i;
+		if (j == n) return i;
 	}
 
 	return n;
