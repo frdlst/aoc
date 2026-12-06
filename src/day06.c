@@ -28,14 +28,6 @@ const struct Input inputs[] = {
 	{ input_ex1,  { {}, { 11, 20 }, { 10, 22 }, { 12, 20 } },    7 },
 };
 
-bool is_adjacent(const struct Vertex *v, int id) {
-	for (int i = 0; i < v->degree; i++) {
-		if (v->neighbors[i] == id) return true;
-	}
-
-	return false;
-}
-
 int main(int argc, char **argv) {
 	int choice = 0;
 	if (argc >= 2) sscanf(argv[1], "%d", &choice);
@@ -49,67 +41,56 @@ int main(int argc, char **argv) {
 	while ((tmp.degree = fscanf(in, " %d-%d,%d,%d,%d", &id, &tmp.neighbors[0], &tmp.neighbors[1], &tmp.neighbors[2], &tmp.neighbors[3]) - 1) > 0) {
 		if (id > max_id) max_id = id;
 
-		struct Vertex *u = &graph[id];
-
 		for (int i = 0; i < tmp.degree; i++) {
 			int t = tmp.neighbors[i];
-			struct Vertex *v = &graph[t];
-			if (!is_adjacent(u, t)) u->neighbors[u->degree++] = t;
-			if (!is_adjacent(v, id)) v->neighbors[v->degree++] = id;
+			graph[id].neighbors[graph[id].degree++] = t;
+			graph[t].neighbors[graph[t].degree++] = id;
 		}
 	}
 
-	int max_vertices = max_id + 1;
-	// Heap-allocated since it blows the stack.
-	int (*distance)[max_vertices] = calloc(max_vertices, sizeof(int[max_vertices]));
-	int eccentricity[max_vertices] = {};
-	int queue[max_vertices], *back;
-
-	// All-pairs shortest path using repeated BFS.
-	// Also find eccentricity (maximum distance to any vertex) of each vertex.
-	for (int s = 0; s <= max_id; s++) {
-		struct Vertex *u = &graph[s];
-		if (!u->degree) continue; // ID range is not contiguous.
-		back = queue; *back++ = s;
-
+	// BFS from each corner to find center.
+	int n = max_id + 1, nc = 0;
+	int (*distance)[n] = calloc(4, sizeof(int[n]));
+	int queue[n];
+	for (int s = 0; s < n; s++) {
+		if (graph[s].degree != 2) continue;
+		int *d = distance[nc++];
+		int *back = queue; *back++ = s;
 		for (int *front = queue; front < back; front++) {
 			struct Vertex *v = &graph[*front];
 			for (int i = 0; i < v->degree; i++) {
 				int t = v->neighbors[i];
-				if (s == t || distance[s][t]) continue;
-				int d = distance[s][t] = distance[s][*front] + 1;
-				if (d > eccentricity[s]) eccentricity[s] = d;
+				if (t == s || d[t]) continue;
+				d[t] = d[*front] + 1;
 				*back++ = t;
 			}
 		}
 	}
 
 	// Center has the minimum eccentricity.
-	for (int i = 0; i <= max_id; i++) {
-		if (!eccentricity[i]) continue;
-		if (eccentricity[i] < eccentricity[id]) id = i;
+	int best = n;
+	for (int v = 0; v < n; v++) {
+		if (!graph[v].degree) continue; // ID range is not contiguous.
+		int e = 0;
+		for (int c = 0; c < 4; c++) if (distance[c][v] > e) e = distance[c][v];
+		if (e < best) best = e, id = v;
 	}
 
 	// We need only 3 corners to pinpoint the mystery vertex.
 	// Assumes the given points don't lie on the same diagonal.
-	int bl = 0, br = 0, tl = 0;
+	int *bl = 0, *br = 0, *tl = 0;
 	struct Point r1 = input.points[1], r2 = input.points[2], r3 = input.points[3];
-	for (int i = 0; i <= max_id; i++) {
-		if (graph[i].degree != 2) continue;
-
-		int d1 = distance[i][1], d2 = distance[i][2], d3 = distance[i][3];
-
-		     if (d2 - d1 ==  (r2.x - r1.x) + (r2.y - r1.y)
-			  && d3 - d1 ==  (r3.x - r1.x) + (r3.y - r1.y)) bl = i;
-		else if (d2 - d1 == -(r2.x - r1.x) + (r2.y - r1.y)
-			  && d3 - d1 == -(r3.x - r1.x) + (r3.y - r1.y)) br = i;
-		else if (d2 - d1 ==  (r2.x - r1.x) - (r2.y - r1.y)
-			  && d3 - d1 ==  (r3.x - r1.x) - (r3.y - r1.y)) tl = i;
+	for (int c = 0; c < 4; c++) {
+		int *d = distance[c], d21 = d[2] - d[1], d31 = d[3] - d[1];
+		int dx2 = r2.x - r1.x, dy2 = r2.y - r1.y, dx3 = r3.x - r1.x, dy3 = r3.y - r1.y;
+		     if (d21 ==  dx2 + dy2 && d31 ==  dx3 + dy3) bl = d;
+		else if (d21 == -dx2 + dy2 && d31 == -dx3 + dy3) br = d;
+		else if (d21 ==  dx2 - dy2 && d31 ==  dx3 - dy3) tl = d;
 	}
 
-	int *dt = distance[input.target], *dr = distance[1];
-	int x = r1.x + (dt[bl] - dt[br] - dr[bl] + dr[br]) / 2;
-	int y = r1.y + (dt[bl] - dt[tl] - dr[bl] + dr[tl]) / 2;
+	int t = input.target;
+	int x = r1.x + (bl[t] - br[t] - bl[1] + br[1]) / 2;
+	int y = r1.y + (bl[t] - tl[t] - bl[1] + tl[1]) / 2;
 
 	printf("A: %d\nB: %d,%d\n", id, x, y);
 
